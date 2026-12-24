@@ -1,5 +1,7 @@
+import os
 from sqlalchemy import create_engine, event
 from sqlalchemy.orm import sessionmaker, Session
+from sqlalchemy.pool import NullPool
 from typing import Generator
 
 from app.config import get_settings
@@ -8,14 +10,16 @@ settings = get_settings()
 db_url = settings.sqlalchemy_database_url
 
 connect_args = {}
+engine_kwargs: dict = {"pool_pre_ping": True, "future": True}
 if db_url.startswith("sqlite"):
     connect_args = {"check_same_thread": False}
+elif os.getenv("VERCEL"):
+    engine_kwargs["poolclass"] = NullPool
 
 engine = create_engine(
     db_url,
     connect_args=connect_args,
-    pool_pre_ping=True,
-    future=True,
+    **engine_kwargs,
 )
 
 # Enforce foreign keys in SQLite so relational integrity matches PostgreSQL
