@@ -70,10 +70,7 @@ export function SettingsPage() {
               <a
                 href={(() => {
                   const apiBase = import.meta.env.VITE_API_BASE_URL || "/api";
-                  if (apiBase.startsWith("http")) {
-                    return apiBase.replace(/\/api\/?$/, "") + "/docs";
-                  }
-                  return `${window.location.protocol}//${window.location.hostname}:8000/docs`;
+                  return `${apiBase.replace(/\/+$/, "")}/docs`;
                 })()}
                 target="_blank"
                 rel="noreferrer"

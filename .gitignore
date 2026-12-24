@@ -22,3 +22,5 @@ Thumbs.db
 
 # Private credential exports
 *Credentials*.pdf
+.neon
+.env.local

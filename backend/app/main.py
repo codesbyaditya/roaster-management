@@ -30,6 +30,9 @@ app = FastAPI(
     title="RosterIQ API",
     description="Intelligent Workforce & Monthly Roster Management API",
     version="1.0.0",
+    docs_url="/api/docs",
+    redoc_url="/api/redoc",
+    openapi_url="/api/openapi.json",
     lifespan=lifespan,
 )
 
@@ -45,5 +48,6 @@ app.include_router(api_router, prefix="/api")
 
 
 @app.get("/health")
+@app.get("/api/health")
 def health_check():
     return {"status": "ok", "service": "rosteriq-api"}
