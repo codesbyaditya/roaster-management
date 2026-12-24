@@ -183,6 +183,7 @@ export function MonthlyRosterPage() {
   const repairMut = useMutation({
     mutationFn: (id: number) => api.repairRoster(id),
     onSuccess: (res) => {
+      qc.setQueryData(["roster-detail", res.id], res);
       toast.success(`Targeted repair complete: ${res.coverage_percentage}% coverage, ${res.gap_count} remaining gaps.`);
       invalidateAll(res.id);
     },

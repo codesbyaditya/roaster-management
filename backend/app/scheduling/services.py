@@ -754,6 +754,7 @@ def repair_roster(
                 removed_count += 1
 
     db.flush()
+    db.expire(run, ["assignments"])
 
     # 2. Fill uncovered operating slots using available eligible backups
     filled_count = 0
@@ -800,6 +801,8 @@ def repair_roster(
                                 notes="Targeted repair backup fill",
                             )
                         )
+                        db.flush()
+                        db.expire(run, ["assignments"])
                         cur_working += 1
                         filled_count += 1
 
