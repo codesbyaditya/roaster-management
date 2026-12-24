@@ -110,14 +110,17 @@ def _make_rule(bp_id: int, mode: str, min_staff: int = 1, max_staff: int = 2, ho
 
 def reset_and_seed(db: Session | None = None, generate_initial_roster: bool = True) -> dict:
     owns_session = db is None
+    Base.metadata.create_all(bind=engine)
     if db is None:
-        Base.metadata.create_all(bind=engine)
         db = SessionLocal()
 
     try:
-        # Clear all tables in safe dependency order
-        Base.metadata.drop_all(bind=engine)
-        Base.metadata.create_all(bind=engine)
+        # Clear all rows in safe reverse dependency order without dropping Alembic-managed tables/constraints
+        db.query(Pod).update({Pod.lead_employee_id: None})
+        db.flush()
+        for table in reversed(Base.metadata.sorted_tables):
+            db.execute(table.delete())
+        db.commit()
 
         # 1. Processes
         proc_specs = [
