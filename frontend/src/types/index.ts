@@ -1,3 +1,15 @@
+export type UserRole = "operations_manager" | "pod_lead" | "employee";
+
+export interface AuthUser {
+  id: number;
+  email: string;
+  full_name: string;
+  role: UserRole;
+  employee_id: number | null;
+  is_active: boolean;
+  created_at: string;
+}
+
 export interface ProcessMini {
   id: number;
   name: string;

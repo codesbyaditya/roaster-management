@@ -3,9 +3,12 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Plus, Workflow } from "lucide-react";
 import { api } from "@/services/api";
 import { Badge, Button, Card, Input, Modal, PageHeader } from "@/components/ui";
+import { useAuth } from "@/contexts/AuthContext";
 
 export function ProcessesPage() {
   const qc = useQueryClient();
+  const { hasRole } = useAuth();
+  const isManager = hasRole("operations_manager");
   const [modalOpen, setModalOpen] = useState(false);
   const [err, setErr] = useState("");
   const [form, setForm] = useState({ name: "", code: "", description: "" });
@@ -39,10 +42,12 @@ export function ProcessesPage() {
         title="Operational Processes"
         description="Manage core D2C operational queues and dynamically add brand-specific processes."
         actions={
-          <Button onClick={() => setModalOpen(true)}>
-            <Plus className="w-4 h-4" />
-            Add Process
-          </Button>
+          isManager ? (
+            <Button onClick={() => setModalOpen(true)}>
+              <Plus className="w-4 h-4" />
+              Add Process
+            </Button>
+          ) : undefined
         }
       />
 
@@ -74,12 +79,14 @@ export function ProcessesPage() {
                   <strong>{proc.brand_count}</strong> brands •{" "}
                   <strong>{proc.eligible_employee_count}</strong> eligible staff
                 </span>
-                <button
-                  onClick={() => toggleMut.mutate({ id: proc.id, is_active: !proc.is_active })}
-                  className="text-blue-600 hover:underline font-medium"
-                >
-                  {proc.is_active ? "Disable" : "Enable"}
-                </button>
+                {isManager && (
+                  <button
+                    onClick={() => toggleMut.mutate({ id: proc.id, is_active: !proc.is_active })}
+                    className="text-blue-600 hover:underline font-medium"
+                  >
+                    {proc.is_active ? "Disable" : "Enable"}
+                  </button>
+                )}
               </div>
             </Card>
           ))}

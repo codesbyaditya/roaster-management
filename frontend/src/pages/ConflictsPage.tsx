@@ -105,16 +105,34 @@ export function ConflictsPage() {
         actions={
           activeExportRunId && (
             <div className="flex items-center gap-2">
-              <a href={api.getConflictsExportUrl(activeExportRunId, "csv")} download>
-                <Button variant="secondary" size="sm">
-                  <Download className="w-3.5 h-3.5" /> Export CSV
-                </Button>
-              </a>
-              <a href={api.getConflictsExportUrl(activeExportRunId, "xlsx")} download>
-                <Button variant="secondary" size="sm">
-                  <Download className="w-3.5 h-3.5" /> Export Excel
-                </Button>
-              </a>
+              <Button
+                variant="secondary"
+                size="sm"
+                onClick={() =>
+                  api
+                    .downloadExport(
+                      api.getConflictsExportUrl(activeExportRunId, "csv"),
+                      `conflicts_run_${activeExportRunId}.csv`
+                    )
+                    .catch((e: Error) => toast.error(e.message))
+                }
+              >
+                <Download className="w-3.5 h-3.5" /> Export CSV
+              </Button>
+              <Button
+                variant="secondary"
+                size="sm"
+                onClick={() =>
+                  api
+                    .downloadExport(
+                      api.getConflictsExportUrl(activeExportRunId, "xlsx"),
+                      `conflicts_run_${activeExportRunId}.xlsx`
+                    )
+                    .catch((e: Error) => toast.error(e.message))
+                }
+              >
+                <Download className="w-3.5 h-3.5" /> Export Excel
+              </Button>
             </div>
           )
         }

@@ -11,6 +11,7 @@ from app.models import (
     RosterAssignment,
     RosterConflict,
     RosterRun,
+    User,
 )
 from app.scheduling import revalidate_roster
 from app.schemas import (
@@ -25,6 +26,7 @@ from app.schemas import (
 )
 from app.utils.audit import record_audit
 from app.utils.notifications import create_notification
+from app.utils.security import get_current_user, require_roles
 
 router = APIRouter(tags=["Leaves & Availability"])
 
@@ -126,9 +128,22 @@ def list_leaves(
 
 
 @router.post("/leaves", response_model=LeaveOut, status_code=status.HTTP_201_CREATED)
-def create_leave(payload: LeaveCreate, db: Session = Depends(get_db)):
+def create_leave(
+    payload: LeaveCreate,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
     if payload.end_date < payload.start_date:
         raise HTTPException(status_code=400, detail="end_date must be on or after start_date")
+    if current_user.role == "employee":
+        if not current_user.employee_id or payload.employee_id != current_user.employee_id:
+            raise HTTPException(
+                status_code=403, detail="Employees can only submit leave requests for themselves."
+            )
+        if payload.status != "pending":
+            raise HTTPException(
+                status_code=403, detail="Employees can only submit pending leave requests."
+            )
     emp = db.query(Employee).filter(Employee.id == payload.employee_id).first()
     if not emp:
         raise HTTPException(status_code=404, detail="Employee not found")
@@ -140,7 +155,7 @@ def create_leave(payload: LeaveCreate, db: Session = Depends(get_db)):
         end_date=payload.end_date,
         status=payload.status,
         reason=payload.reason,
-        reviewed_by="Operations Manager" if payload.status in ("approved", "rejected") else None,
+        reviewed_by=current_user.full_name if payload.status in ("approved", "rejected") else None,
         reviewed_at=datetime.now(timezone.utc) if payload.status in ("approved", "rejected") else None,
     )
     db.add(lv)
@@ -167,7 +182,12 @@ def create_leave(payload: LeaveCreate, db: Session = Depends(get_db)):
 
 
 @router.put("/leaves/{leave_id}", response_model=LeaveOut)
-def update_leave(leave_id: int, payload: LeaveUpdate, db: Session = Depends(get_db)):
+def update_leave(
+    leave_id: int,
+    payload: LeaveUpdate,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_roles("operations_manager", "pod_lead")),
+):
     lv = db.query(Leave).options(joinedload(Leave.employee)).filter(Leave.id == leave_id).first()
     if not lv:
         raise HTTPException(status_code=404, detail="Leave not found")
@@ -181,7 +201,7 @@ def update_leave(leave_id: int, payload: LeaveUpdate, db: Session = Depends(get_
         raise HTTPException(status_code=400, detail="end_date must be on or after start_date")
 
     if "status" in data and data["status"] in ("approved", "rejected") and prev_status != data["status"]:
-        lv.reviewed_by = payload.reviewed_by or "Operations Manager"
+        lv.reviewed_by = payload.reviewed_by or current_user.full_name
         lv.reviewed_at = datetime.now(timezone.utc)
 
     impacted_count = 0
@@ -264,7 +284,11 @@ def list_availability(employee_id: int | None = None, db: Session = Depends(get_
 
 
 @router.post("/availability", response_model=EmployeeAvailabilityOut, status_code=status.HTTP_201_CREATED)
-def create_availability(payload: EmployeeAvailabilityCreate, db: Session = Depends(get_db)):
+def create_availability(
+    payload: EmployeeAvailabilityCreate,
+    db: Session = Depends(get_db),
+    _user: User = Depends(require_roles("operations_manager", "pod_lead")),
+):
     emp = db.query(Employee).filter(Employee.id == payload.employee_id).first()
     if not emp:
         raise HTTPException(status_code=404, detail="Employee not found")
@@ -301,7 +325,11 @@ def create_availability(payload: EmployeeAvailabilityCreate, db: Session = Depen
 
 
 @router.delete("/availability/{entry_id}", response_model=MessageResponse)
-def delete_availability(entry_id: int, db: Session = Depends(get_db)):
+def delete_availability(
+    entry_id: int,
+    db: Session = Depends(get_db),
+    _user: User = Depends(require_roles("operations_manager", "pod_lead")),
+):
     row = db.query(EmployeeAvailability).filter(EmployeeAvailability.id == entry_id).first()
     if not row:
         raise HTTPException(status_code=404, detail="Availability entry not found")
@@ -316,7 +344,11 @@ def list_holidays(db: Session = Depends(get_db)):
 
 
 @router.post("/holidays", response_model=PublicHolidayOut, status_code=status.HTTP_201_CREATED)
-def create_holiday(payload: PublicHolidayCreate, db: Session = Depends(get_db)):
+def create_holiday(
+    payload: PublicHolidayCreate,
+    db: Session = Depends(get_db),
+    _user: User = Depends(require_roles("operations_manager")),
+):
     if db.query(PublicHoliday).filter(PublicHoliday.holiday_date == payload.holiday_date).first():
         raise HTTPException(status_code=400, detail="Holiday already exists on that date")
     row = PublicHoliday(**payload.model_dump())
@@ -335,7 +367,11 @@ def create_holiday(payload: PublicHolidayCreate, db: Session = Depends(get_db)):
 
 
 @router.delete("/holidays/{holiday_id}", response_model=MessageResponse)
-def delete_holiday(holiday_id: int, db: Session = Depends(get_db)):
+def delete_holiday(
+    holiday_id: int,
+    db: Session = Depends(get_db),
+    _user: User = Depends(require_roles("operations_manager")),
+):
     row = db.query(PublicHoliday).filter(PublicHoliday.id == holiday_id).first()
     if not row:
         raise HTTPException(status_code=404, detail="Public holiday not found")

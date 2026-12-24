@@ -9,7 +9,72 @@ from seed.seed_data import reset_and_seed
 def client():
     reset_and_seed(generate_initial_roster=True)
     with TestClient(app) as c:
+        login_res = c.post(
+            "/api/auth/login",
+            json={"email": "manager@rosteriq.io", "password": "RosterIQ@2026"},
+        )
+        assert login_res.status_code == 200
+        token = login_res.json()["access_token"]
+        c.headers.update({"Authorization": f"Bearer {token}"})
         yield c
+
+
+def test_auth_and_rbac_permissions():
+    with TestClient(app) as anon:
+        # Protected route requires auth
+        assert anon.get("/api/employees").status_code == 401
+        assert anon.post("/api/auth/login", json={"email": "manager@rosteriq.io", "password": "wrong"}).status_code == 401
+
+        # Employee login
+        emp_login = anon.post(
+            "/api/auth/login",
+            json={"email": "sneha.iyer@rosteriq.io", "password": "Employee@2026"},
+        )
+        assert emp_login.status_code == 200
+        emp_data = emp_login.json()
+        assert emp_data["user"]["role"] == "employee"
+        emp_headers = {"Authorization": f"Bearer {emp_data['access_token']}"}
+
+        # Employee can view roster & submit own pending leave, cannot approve leaves or generate roster
+        assert anon.get("/api/roster", headers=emp_headers).status_code == 200
+        assert (
+            anon.post(
+                "/api/leaves",
+                headers=emp_headers,
+                json={
+                    "employee_id": emp_data["user"]["employee_id"],
+                    "leave_type": "casual",
+                    "start_date": "2027-03-10",
+                    "end_date": "2027-03-10",
+                    "status": "pending",
+                    "reason": "Personal",
+                },
+            ).status_code
+            == 201
+        )
+        assert (
+            anon.post(
+                "/api/roster/generate",
+                headers=emp_headers,
+                json={"month": 3, "year": 2027, "scope_type": "company"},
+            ).status_code
+            == 403
+        )
+        assert anon.put("/api/leaves/1", headers=emp_headers, json={"status": "approved"}).status_code == 403
+
+        # Pod Lead login (Aditya Pulipati)
+        lead_login = anon.post(
+            "/api/auth/login",
+            json={"email": "aditya.pulipati@rosteriq.io", "password": "PodLead@2026"},
+        )
+        assert lead_login.status_code == 200
+        lead_data = lead_login.json()
+        assert lead_data["user"]["role"] == "pod_lead"
+        lead_headers = {"Authorization": f"Bearer {lead_data['access_token']}"}
+
+        # Pod Lead can inspect audit logs & reject rosters, cannot reset database
+        assert anon.get("/api/audit-logs", headers=lead_headers).status_code == 200
+        assert anon.post("/api/system/reset-seed", headers=lead_headers).status_code == 403
 
 
 def test_health_and_seeded_counts(client: TestClient):

@@ -15,10 +15,12 @@ from app.models import (
     Pod,
     Process,
     PublicHoliday,
+    User,
     WorkingRule,
 )
 from app.scheduling.engine import generate_monthly_roster
 from app.utils.audit import record_audit
+from app.utils.security import hash_password
 
 WEEKDAY_NUM = {
     "monday": 0,
@@ -468,6 +470,31 @@ def reset_and_seed(db: Session | None = None, generate_initial_roster: bool = Tr
                 is_active=True,
             )
         )
+
+        # 8. Seed User Accounts (Operations Manager, 4 Pod Leads, 28 Employees)
+        db.add(
+            User(
+                email="manager@rosteriq.io",
+                full_name="Operations Manager",
+                password_hash=hash_password("RosterIQ@2026"),
+                role="operations_manager",
+                employee_id=None,
+                is_active=True,
+            )
+        )
+        lead_codes = {"EMP-001", "EMP-009", "EMP-017", "EMP-025"}
+        for code, emp in employees.items():
+            is_lead = code in lead_codes
+            db.add(
+                User(
+                    email=emp.email.lower(),
+                    full_name=emp.full_name,
+                    password_hash=hash_password("PodLead@2026" if is_lead else "Employee@2026"),
+                    role="pod_lead" if is_lead else "employee",
+                    employee_id=emp.id,
+                    is_active=True,
+                )
+            )
 
         record_audit(
             db=db,

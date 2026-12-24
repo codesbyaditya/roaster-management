@@ -2,7 +2,7 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session, joinedload
 
 from app.database import get_db
-from app.models import Assignment, Brand, BrandProcess, Pod, Process, RosterRun, WorkingRule
+from app.models import Assignment, Brand, BrandProcess, Pod, Process, RosterRun, User, WorkingRule
 from app.scheduling import revalidate_roster
 from app.schemas import (
     BrandCreate,
@@ -15,6 +15,7 @@ from app.schemas import (
 )
 from app.utils.audit import record_audit
 from app.utils.notifications import create_notification
+from app.utils.security import require_roles
 
 router = APIRouter(tags=["Brands"])
 
@@ -93,7 +94,11 @@ def get_brand(brand_id: int, db: Session = Depends(get_db)):
 
 
 @router.post("/brands", response_model=BrandOut, status_code=status.HTTP_201_CREATED)
-def create_brand(payload: BrandCreate, db: Session = Depends(get_db)):
+def create_brand(
+    payload: BrandCreate,
+    db: Session = Depends(get_db),
+    _user: User = Depends(require_roles("operations_manager")),
+):
     if db.query(Brand).filter((Brand.name == payload.name) | (Brand.code == payload.code)).first():
         raise HTTPException(status_code=400, detail="Brand name or code already exists")
     if payload.pod_id is not None and not db.query(Pod).filter(Pod.id == payload.pod_id).first():
@@ -137,7 +142,12 @@ def create_brand(payload: BrandCreate, db: Session = Depends(get_db)):
 
 
 @router.put("/brands/{brand_id}", response_model=BrandOut)
-def update_brand(brand_id: int, payload: BrandUpdate, db: Session = Depends(get_db)):
+def update_brand(
+    brand_id: int,
+    payload: BrandUpdate,
+    db: Session = Depends(get_db),
+    _user: User = Depends(require_roles("operations_manager")),
+):
     brand = db.query(Brand).filter(Brand.id == brand_id).first()
     if not brand:
         raise HTTPException(status_code=404, detail="Brand not found")
@@ -163,7 +173,10 @@ def update_brand(brand_id: int, payload: BrandUpdate, db: Session = Depends(get_
 
 @router.post("/brands/{brand_id}/processes", response_model=BrandOut, status_code=status.HTTP_201_CREATED)
 def add_process_to_brand(
-    brand_id: int, payload: BrandProcessCreate, db: Session = Depends(get_db)
+    brand_id: int,
+    payload: BrandProcessCreate,
+    db: Session = Depends(get_db),
+    _user: User = Depends(require_roles("operations_manager")),
 ):
     brand = db.query(Brand).filter(Brand.id == brand_id).first()
     if not brand:
@@ -203,7 +216,10 @@ def add_process_to_brand(
 
 @router.put("/brand-processes/{bp_id}/working-rule", response_model=WorkingRuleOut)
 def update_working_rule(
-    bp_id: int, payload: WorkingRuleUpdate, db: Session = Depends(get_db)
+    bp_id: int,
+    payload: WorkingRuleUpdate,
+    db: Session = Depends(get_db),
+    _user: User = Depends(require_roles("operations_manager")),
 ):
     bp = (
         db.query(BrandProcess)

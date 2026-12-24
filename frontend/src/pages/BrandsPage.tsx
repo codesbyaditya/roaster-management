@@ -4,6 +4,7 @@ import { Plus, Sliders, Edit2, PlusCircle } from "lucide-react";
 import { api } from "@/services/api";
 import type { Brand, BrandProcess, WorkingRule } from "@/types";
 import { Badge, Button, Card, Input, Modal, PageHeader, Select } from "@/components/ui";
+import { useAuth } from "@/contexts/AuthContext";
 
 const DEFAULT_RULE = {
   operating_mode: "daily_except_holidays",
@@ -26,6 +27,8 @@ const DEFAULT_RULE = {
 
 export function BrandsPage() {
   const qc = useQueryClient();
+  const { hasRole } = useAuth();
+  const isManager = hasRole("operations_manager");
   const [podFilter, setPodFilter] = useState("");
   const [brandModalOpen, setBrandModalOpen] = useState(false);
   const [editingBrand, setEditingBrand] = useState<Brand | null>(null);
@@ -201,10 +204,12 @@ export function BrandsPage() {
                 </option>
               ))}
             </Select>
-            <Button onClick={openCreateBrand}>
-              <Plus className="w-4 h-4" />
-              Add Brand
-            </Button>
+            {isManager && (
+              <Button onClick={openCreateBrand}>
+                <Plus className="w-4 h-4" />
+                Add Brand
+              </Button>
+            )}
           </div>
         }
       />
@@ -232,24 +237,26 @@ export function BrandsPage() {
                     {brand.assigned_employee_count} assigned employee(s)
                   </div>
                 </div>
-                <div className="flex items-center gap-1">
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    onClick={() => {
-                      setAddProcBrand(brand);
-                      const existingIds = new Set(brand.brand_processes.map((bp) => bp.process_id));
-                      const avail = processes.find((p) => !existingIds.has(p.id));
-                      setNewProcId(avail ? String(avail.id) : "");
-                    }}
-                    title="Attach Process"
-                  >
-                    <PlusCircle className="w-3.5 h-3.5 text-blue-600" />
-                  </Button>
-                  <Button variant="ghost" size="sm" onClick={() => openEditBrand(brand)}>
-                    <Edit2 className="w-3.5 h-3.5" />
-                  </Button>
-                </div>
+                {isManager && (
+                  <div className="flex items-center gap-1">
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      onClick={() => {
+                        setAddProcBrand(brand);
+                        const existingIds = new Set(brand.brand_processes.map((bp) => bp.process_id));
+                        const avail = processes.find((p) => !existingIds.has(p.id));
+                        setNewProcId(avail ? String(avail.id) : "");
+                      }}
+                      title="Attach Process"
+                    >
+                      <PlusCircle className="w-3.5 h-3.5 text-blue-600" />
+                    </Button>
+                    <Button variant="ghost" size="sm" onClick={() => openEditBrand(brand)}>
+                      <Edit2 className="w-3.5 h-3.5" />
+                    </Button>
+                  </div>
+                )}
               </div>
 
               <div className="divide-y divide-slate-100">
@@ -285,14 +292,16 @@ export function BrandsPage() {
                             : "None (Coverage Risk)"}
                         </div>
                       </div>
-                      <Button
-                        variant="secondary"
-                        size="sm"
-                        onClick={() => openRuleEditor(brand, bp)}
-                      >
-                        <Sliders className="w-3.5 h-3.5" />
-                        Working Rules
-                      </Button>
+                      {isManager && (
+                        <Button
+                          variant="secondary"
+                          size="sm"
+                          onClick={() => openRuleEditor(brand, bp)}
+                        >
+                          <Sliders className="w-3.5 h-3.5" />
+                          Working Rules
+                        </Button>
+                      )}
                     </div>
                   );
                 })}

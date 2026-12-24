@@ -2,9 +2,10 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session, joinedload
 
 from app.database import get_db
-from app.models import Process
+from app.models import Process, User
 from app.schemas import ProcessCreate, ProcessOut, ProcessUpdate
 from app.utils.audit import record_audit
+from app.utils.security import require_roles
 
 router = APIRouter(prefix="/processes", tags=["Processes"])
 
@@ -39,7 +40,11 @@ def list_processes(db: Session = Depends(get_db)):
 
 
 @router.post("", response_model=ProcessOut, status_code=status.HTTP_201_CREATED)
-def create_process(payload: ProcessCreate, db: Session = Depends(get_db)):
+def create_process(
+    payload: ProcessCreate,
+    db: Session = Depends(get_db),
+    _user: User = Depends(require_roles("operations_manager")),
+):
     if (
         db.query(Process)
         .filter((Process.name == payload.name) | (Process.code == payload.code.upper()))
@@ -68,7 +73,12 @@ def create_process(payload: ProcessCreate, db: Session = Depends(get_db)):
 
 
 @router.put("/{process_id}", response_model=ProcessOut)
-def update_process(process_id: int, payload: ProcessUpdate, db: Session = Depends(get_db)):
+def update_process(
+    process_id: int,
+    payload: ProcessUpdate,
+    db: Session = Depends(get_db),
+    _user: User = Depends(require_roles("operations_manager")),
+):
     proc = db.query(Process).filter(Process.id == process_id).first()
     if not proc:
         raise HTTPException(status_code=404, detail="Process not found")

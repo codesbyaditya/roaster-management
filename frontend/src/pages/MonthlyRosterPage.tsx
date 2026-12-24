@@ -29,6 +29,7 @@ import {
 } from "@/components/ui";
 import { BackupModal } from "@/components/BackupModal";
 import { useToast } from "@/components/ToastProvider";
+import { useAuth } from "@/contexts/AuthContext";
 
 const MONTHS = [
   "January", "February", "March", "April", "May", "June",
@@ -58,6 +59,10 @@ const WORKFLOW_BADGE: Record<string, "slate" | "blue" | "green" | "amber" | "red
 export function MonthlyRosterPage() {
   const qc = useQueryClient();
   const toast = useToast();
+  const { user, hasRole } = useAuth();
+  const isManager = hasRole("operations_manager");
+  const isLeadOrManager = hasRole("operations_manager", "pod_lead");
+  const isEmployeeOnly = user?.role === "employee";
   const now = new Date();
   const [month, setMonth] = useState(now.getMonth() + 1);
   const [year, setYear] = useState(now.getFullYear());
@@ -108,10 +113,13 @@ export function MonthlyRosterPage() {
   }, [runs, selectedRunId]);
 
   useEffect(() => {
-    if (!selectedEmpId && employees.length > 0) {
+    if (isEmployeeOnly && user?.employee_id) {
+      setSelectedEmpId(String(user.employee_id));
+      setActiveTab("employee");
+    } else if (!selectedEmpId && employees.length > 0) {
       setSelectedEmpId(String(employees[0].id));
     }
-  }, [employees, selectedEmpId]);
+  }, [employees, selectedEmpId, isEmployeeOnly, user]);
 
   const { data: rosterDetail, isLoading: detailLoading } = useQuery({
     queryKey: ["roster-detail", selectedRunId],
@@ -313,32 +321,44 @@ export function MonthlyRosterPage() {
         actions={
           rosterDetail && (
             <div className="flex items-center gap-2 flex-wrap print:hidden">
-              <a
-                href={api.getRosterExportUrl(
-                  rosterDetail.id,
-                  "csv",
-                  activeTab === "process" ? "process" : activeTab === "brand" ? "brand" : "company",
-                  { pod_id: filterPodId, brand_id: filterBrandId }
-                )}
-                download
+              <Button
+                variant="secondary"
+                size="sm"
+                onClick={() =>
+                  api
+                    .downloadExport(
+                      api.getRosterExportUrl(
+                        rosterDetail.id,
+                        "csv",
+                        activeTab === "process" ? "process" : activeTab === "brand" ? "brand" : "company",
+                        { pod_id: filterPodId, brand_id: filterBrandId }
+                      ),
+                      `roster_${rosterDetail.year}_${rosterDetail.month}.csv`
+                    )
+                    .catch((e: Error) => toast.error(e.message))
+                }
               >
-                <Button variant="secondary" size="sm">
-                  <Download className="w-3.5 h-3.5" /> CSV
-                </Button>
-              </a>
-              <a
-                href={api.getRosterExportUrl(
-                  rosterDetail.id,
-                  "xlsx",
-                  activeTab === "process" ? "process" : "company",
-                  { pod_id: filterPodId, brand_id: filterBrandId }
-                )}
-                download
+                <Download className="w-3.5 h-3.5" /> CSV
+              </Button>
+              <Button
+                variant="secondary"
+                size="sm"
+                onClick={() =>
+                  api
+                    .downloadExport(
+                      api.getRosterExportUrl(
+                        rosterDetail.id,
+                        "xlsx",
+                        activeTab === "process" ? "process" : "company",
+                        { pod_id: filterPodId, brand_id: filterBrandId }
+                      ),
+                      `roster_${rosterDetail.year}_${rosterDetail.month}.xlsx`
+                    )
+                    .catch((e: Error) => toast.error(e.message))
+                }
               >
-                <Button variant="secondary" size="sm">
-                  <Download className="w-3.5 h-3.5" /> Excel
-                </Button>
-              </a>
+                <Download className="w-3.5 h-3.5" /> Excel
+              </Button>
               <Button variant="secondary" size="sm" onClick={() => window.print()}>
                 <Printer className="w-3.5 h-3.5" /> Print / PDF
               </Button>
@@ -408,22 +428,26 @@ export function MonthlyRosterPage() {
             ))}
           </Select>
 
-          <Button
-            onClick={() => generateMut.mutate(undefined)}
-            disabled={generateMut.isPending || (scopeType === "pod" && !podId)}
-          >
-            <Play className="w-4 h-4" />
-            {generateMut.isPending ? "Generating..." : "Generate"}
-          </Button>
+          {isManager && (
+            <Button
+              onClick={() => generateMut.mutate(undefined)}
+              disabled={generateMut.isPending || (scopeType === "pod" && !podId)}
+            >
+              <Play className="w-4 h-4" />
+              {generateMut.isPending ? "Generating..." : "Generate"}
+            </Button>
+          )}
 
-          <Button
-            variant="secondary"
-            onClick={() => compareMut.mutate()}
-            disabled={compareMut.isPending || (scopeType === "pod" && !podId)}
-          >
-            <GitCompare className="w-4 h-4" />
-            {compareMut.isPending ? "Comparing..." : "Compare Plans"}
-          </Button>
+          {isLeadOrManager && (
+            <Button
+              variant="secondary"
+              onClick={() => compareMut.mutate()}
+              disabled={compareMut.isPending || (scopeType === "pod" && !podId)}
+            >
+              <GitCompare className="w-4 h-4" />
+              {compareMut.isPending ? "Comparing..." : "Compare Plans"}
+            </Button>
+          )}
         </div>
       </Card>
 
@@ -453,60 +477,64 @@ export function MonthlyRosterPage() {
                 )}
               </div>
 
-              <div className="flex items-center gap-2 flex-wrap">
-                <Button
-                  size="sm"
-                  variant="secondary"
-                  onClick={() => validateMut.mutate(rosterDetail.id)}
-                  disabled={validateMut.isPending}
-                >
-                  <ShieldCheck className="w-3.5 h-3.5" /> Revalidate
-                </Button>
-                <Button
-                  size="sm"
-                  variant="secondary"
-                  onClick={() => repairMut.mutate(rosterDetail.id)}
-                  disabled={repairMut.isPending}
-                >
-                  <Wrench className="w-3.5 h-3.5 text-blue-600" /> Targeted Repair
-                </Button>
-                {rosterDetail.status !== "published" && (
-                  <>
-                    <Button
-                      size="sm"
-                      variant="secondary"
-                      disabled={hasBlocking || submitApprovalMut.isPending}
-                      onClick={() => submitApprovalMut.mutate(rosterDetail.id)}
-                      title={hasBlocking ? "Resolve blocking conflicts first" : "Submit for Pod Lead approval"}
-                    >
-                      <Send className="w-3.5 h-3.5" /> Submit Approval
-                    </Button>
-                    <Button
-                      size="sm"
-                      variant="secondary"
-                      disabled={hasBlocking || approveMut.isPending}
-                      onClick={() => approveMut.mutate(rosterDetail.id)}
-                    >
-                      <ThumbsUp className="w-3.5 h-3.5 text-emerald-600" /> Approve
-                    </Button>
-                    <Button
-                      size="sm"
-                      variant="ghost"
-                      onClick={() => setRejectModalOpen(true)}
-                    >
-                      <ThumbsDown className="w-3.5 h-3.5 text-rose-600" /> Reject
-                    </Button>
-                    <Button
-                      size="sm"
-                      disabled={hasBlocking || publishMut.isPending}
-                      onClick={() => setPublishConfirmOpen(true)}
-                      title={hasBlocking ? "Invalid rosters with blocking conflicts cannot be published" : "Publish Roster"}
-                    >
-                      <CheckCircle2 className="w-3.5 h-3.5" /> Publish
-                    </Button>
-                  </>
-                )}
-              </div>
+              {isLeadOrManager && (
+                <div className="flex items-center gap-2 flex-wrap">
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    onClick={() => validateMut.mutate(rosterDetail.id)}
+                    disabled={validateMut.isPending}
+                  >
+                    <ShieldCheck className="w-3.5 h-3.5" /> Revalidate
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    onClick={() => repairMut.mutate(rosterDetail.id)}
+                    disabled={repairMut.isPending}
+                  >
+                    <Wrench className="w-3.5 h-3.5 text-blue-600" /> Targeted Repair
+                  </Button>
+                  {rosterDetail.status !== "published" && (
+                    <>
+                      <Button
+                        size="sm"
+                        variant="secondary"
+                        disabled={hasBlocking || submitApprovalMut.isPending}
+                        onClick={() => submitApprovalMut.mutate(rosterDetail.id)}
+                        title={hasBlocking ? "Resolve blocking conflicts first" : "Submit for Pod Lead approval"}
+                      >
+                        <Send className="w-3.5 h-3.5" /> Submit Approval
+                      </Button>
+                      <Button
+                        size="sm"
+                        variant="secondary"
+                        disabled={hasBlocking || approveMut.isPending}
+                        onClick={() => approveMut.mutate(rosterDetail.id)}
+                      >
+                        <ThumbsUp className="w-3.5 h-3.5 text-emerald-600" /> Approve
+                      </Button>
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        onClick={() => setRejectModalOpen(true)}
+                      >
+                        <ThumbsDown className="w-3.5 h-3.5 text-rose-600" /> Reject
+                      </Button>
+                      {isManager && (
+                        <Button
+                          size="sm"
+                          disabled={hasBlocking || publishMut.isPending}
+                          onClick={() => setPublishConfirmOpen(true)}
+                          title={hasBlocking ? "Invalid rosters with blocking conflicts cannot be published" : "Publish Roster"}
+                        >
+                          <CheckCircle2 className="w-3.5 h-3.5" /> Publish
+                        </Button>
+                      )}
+                    </>
+                  )}
+                </div>
+              )}
             </div>
             {hasBlocking && (
               <div className="mt-3 px-3 py-2 rounded bg-rose-50 border border-rose-200 text-xs text-rose-800 flex items-center justify-between gap-2">
@@ -578,9 +606,9 @@ export function MonthlyRosterPage() {
             )}
           </div>
 
-          {/* VIEW 1: COMPANY-WIDE GRID */}
+          {/* VIEW 1: COMPANY-WIDE GRID (Screen) */}
           {activeTab === "company" && (
-            <Card className="overflow-hidden">
+            <Card className="overflow-hidden print:hidden">
               <CardHeader
                 title={`${MONTHS[rosterDetail.month - 1]} ${rosterDetail.year} Company-Wide Schedule`}
                 subtitle="W = Working, WO = Weekly Off, NR = Not Required / Standby, LV = Leave, CO = Comp-Off, HO = Public Holiday. Click any cell to edit."
@@ -889,16 +917,18 @@ export function MonthlyRosterPage() {
                     Inspect working days, weekly offs, public holidays, approved leaves, and comp-offs
                   </p>
                 </div>
-                <Select
-                  value={selectedEmpId}
-                  onChange={(e) => setSelectedEmpId(e.target.value)}
-                >
-                  {employees.map((e) => (
-                    <option key={e.id} value={e.id}>
-                      {e.full_name} ({e.employee_code})
-                    </option>
-                  ))}
-                </Select>
+                <div className="print:hidden">
+                  <Select
+                    value={selectedEmpId}
+                    onChange={(e) => setSelectedEmpId(e.target.value)}
+                  >
+                    {employees.map((e) => (
+                      <option key={e.id} value={e.id}>
+                        {e.full_name} ({e.employee_code})
+                      </option>
+                    ))}
+                  </Select>
+                </div>
               </div>
 
               {selectedEmployeeObj && (
@@ -924,7 +954,7 @@ export function MonthlyRosterPage() {
                 </div>
               )}
 
-              <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-2">
+              <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 print:grid-cols-7 gap-2">
                 {selectedEmployeeRoster.map(({ date, entries }) => {
                   const first = entries[0];
                   const st = first
@@ -1079,6 +1109,92 @@ export function MonthlyRosterPage() {
                   ))}
                 </div>
               )}
+            </div>
+          )}
+
+          {/* FULL-MONTH LANDSCAPE PRINT LAYOUT (All 1..31 Days, zero horizontal clipping) */}
+          {activeTab !== "employee" && (
+            <div className="hidden print:block space-y-6">
+              {[
+                { title: `Days 1–16`, slice: daysInMonth.slice(0, 16), pageBreak: false },
+                { title: `Days 17–${daysInMonth.length}`, slice: daysInMonth.slice(16), pageBreak: true },
+              ]
+                .filter((blk) => blk.slice.length > 0)
+                .map((blk) => (
+                  <div
+                    key={blk.title}
+                    style={blk.pageBreak ? { breakBefore: "page" } : undefined}
+                    className="space-y-2"
+                  >
+                    <div className="flex items-center justify-between border-b border-slate-300 pb-1.5">
+                      <div>
+                        <h2 className="text-sm font-bold text-slate-900">
+                          {rosterDetail.name} ({blk.title})
+                        </h2>
+                        <p className="text-[10px] text-slate-600">
+                          Status: {rosterDetail.status.toUpperCase()} • Version: v{rosterDetail.version} • Coverage: {rosterDetail.coverage_percentage}% ({rosterDetail.total_covered_slots}/{rosterDetail.total_required_slots}) • Blocking Conflicts: {rosterDetail.blocking_conflict_count}
+                        </p>
+                      </div>
+                      <div className="text-[9px] text-slate-500">
+                        W = Working • WO = Weekly Off • NR = Standby • LV = Leave • CO = Comp-Off • HO = Holiday
+                      </div>
+                    </div>
+                    <table className="w-full text-left border-collapse text-[8.5px]">
+                      <thead>
+                        <tr className="bg-slate-100 border border-slate-300">
+                          <th className="py-1 px-1.5 border border-slate-300 w-[130px]">Employee</th>
+                          {blk.slice.map((d) => {
+                            const dt = new Date(`${d}T00:00:00`);
+                            return (
+                              <th
+                                key={d}
+                                className="py-1 px-0.5 text-center border border-slate-300"
+                              >
+                                <div className="font-bold">{d.slice(8)}</div>
+                                <div className="text-[7px] uppercase">
+                                  {dt.toLocaleDateString("en-US", { weekday: "short" })}
+                                </div>
+                              </th>
+                            );
+                          })}
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {employeeRows.map((emp) => (
+                          <tr key={emp.employee_id} style={{ breakInside: "avoid" }}>
+                            <td className="py-1 px-1.5 border border-slate-300 font-medium">
+                              <div>{emp.employee_name}</div>
+                              <div className="text-[7px] text-slate-500">{emp.employee_code}</div>
+                            </td>
+                            {blk.slice.map((d) => {
+                              const cellRows = emp.byDate.get(d) || [];
+                              const first = cellRows[0];
+                              const st = first
+                                ? STATUS_BADGE[first.shift_status] || STATUS_BADGE.working
+                                : STATUS_BADGE.not_required;
+                              const label =
+                                first?.shift_status === "working"
+                                  ? cellRows
+                                      .map((c: RosterAssignment) =>
+                                        `${c.brand_name?.split(" ")[0] || ""}:${c.process_code || ""}`
+                                      )
+                                      .join(", ")
+                                  : st.label;
+                              return (
+                                <td
+                                  key={d}
+                                  className={`py-1 px-0.5 text-center border border-slate-300 ${st.cls}`}
+                                >
+                                  {label}
+                                </td>
+                              );
+                            })}
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                ))}
             </div>
           )}
 

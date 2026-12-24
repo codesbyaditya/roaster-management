@@ -2,9 +2,10 @@ from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy.orm import Session, joinedload
 
 from app.database import get_db
-from app.models import Assignment, Brand, BrandProcess, Employee, Process, WorkingRule
+from app.models import Assignment, Brand, BrandProcess, Employee, Process, User, WorkingRule
 from app.schemas import AssignmentCreate, AssignmentOut, AssignmentUpdate, MessageResponse
 from app.utils.audit import record_audit
+from app.utils.security import require_roles
 
 router = APIRouter(prefix="/assignments", tags=["Assignments"])
 
@@ -60,7 +61,11 @@ def list_assignments(
 
 
 @router.post("", response_model=AssignmentOut, status_code=status.HTTP_201_CREATED)
-def create_assignment(payload: AssignmentCreate, db: Session = Depends(get_db)):
+def create_assignment(
+    payload: AssignmentCreate,
+    db: Session = Depends(get_db),
+    _user: User = Depends(require_roles("operations_manager", "pod_lead")),
+):
     emp = (
         db.query(Employee)
         .options(joinedload(Employee.eligible_processes))
@@ -151,7 +156,10 @@ def _get_assignment_out(assignment_id: int, db: Session) -> AssignmentOut:
 
 @router.put("/{assignment_id}", response_model=AssignmentOut)
 def update_assignment(
-    assignment_id: int, payload: AssignmentUpdate, db: Session = Depends(get_db)
+    assignment_id: int,
+    payload: AssignmentUpdate,
+    db: Session = Depends(get_db),
+    _user: User = Depends(require_roles("operations_manager", "pod_lead")),
 ):
     row = db.query(Assignment).filter(Assignment.id == assignment_id).first()
     if not row:
@@ -172,7 +180,11 @@ def update_assignment(
 
 
 @router.delete("/{assignment_id}", response_model=MessageResponse)
-def delete_assignment(assignment_id: int, db: Session = Depends(get_db)):
+def delete_assignment(
+    assignment_id: int,
+    db: Session = Depends(get_db),
+    _user: User = Depends(require_roles("operations_manager", "pod_lead")),
+):
     row = db.query(Assignment).filter(Assignment.id == assignment_id).first()
     if not row:
         raise HTTPException(status_code=404, detail="Assignment not found")

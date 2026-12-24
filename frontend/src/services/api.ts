@@ -1,6 +1,7 @@
 import type {
   AppNotification,
   Assignment,
+  AuthUser,
   BackupCandidate,
   Brand,
   DashboardSummary,
@@ -19,16 +20,31 @@ import type {
 } from "@/types";
 
 const BASE_URL = import.meta.env.VITE_API_BASE_URL || "/api";
+const TOKEN_KEY = "rosteriq_token";
+
+export function getStoredToken(): string | null {
+  return localStorage.getItem(TOKEN_KEY);
+}
+
+export function setStoredToken(token: string | null) {
+  if (token) localStorage.setItem(TOKEN_KEY, token);
+  else localStorage.removeItem(TOKEN_KEY);
+}
 
 async function request<T>(path: string, options?: RequestInit): Promise<T> {
+  const token = getStoredToken();
   const res = await fetch(`${BASE_URL}${path}`, {
     headers: {
       "Content-Type": "application/json",
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
       ...(options?.headers || {}),
     },
     ...options,
   });
   if (!res.ok) {
+    if (res.status === 401 && !path.startsWith("/auth/login")) {
+      window.dispatchEvent(new Event("rosteriq:unauthorized"));
+    }
     let message = `Request failed (${res.status})`;
     try {
       const err = await res.json();
@@ -42,6 +58,34 @@ async function request<T>(path: string, options?: RequestInit): Promise<T> {
 }
 
 export const api = {
+  // Authentication
+  login: (email: string, password: string) =>
+    request<{ access_token: string; token_type: string; user: AuthUser }>("/auth/login", {
+      method: "POST",
+      body: JSON.stringify({ email, password }),
+    }),
+  getMe: () => request<AuthUser>("/auth/me"),
+
+  // Authenticated file export helper
+  downloadExport: async (url: string, fallbackFilename: string) => {
+    const token = getStoredToken();
+    const res = await fetch(url, {
+      headers: token ? { Authorization: `Bearer ${token}` } : {},
+    });
+    if (!res.ok) throw new Error(`Export failed (${res.status})`);
+    const blob = await res.blob();
+    const disp = res.headers.get("Content-Disposition") || "";
+    const match = disp.match(/filename="?([^"]+)"?/i);
+    const filename = match ? match[1] : fallbackFilename;
+    const objUrl = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = objUrl;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(objUrl);
+  },
   // Dashboard & Reports
   getDashboardSummary: () => request<DashboardSummary>("/dashboard/summary"),
   getWorkloadReport: (rosterRunId?: number) =>

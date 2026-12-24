@@ -4,9 +4,12 @@ import { Plus, Edit2, Award, Users, Store, Clock } from "lucide-react";
 import { api } from "@/services/api";
 import type { Pod } from "@/types";
 import { Badge, Button, Card, CardHeader, Input, Modal, PageHeader, Select } from "@/components/ui";
+import { useAuth } from "@/contexts/AuthContext";
 
 export function PodsPage() {
   const qc = useQueryClient();
+  const { hasRole } = useAuth();
+  const isManager = hasRole("operations_manager");
   const [modalOpen, setModalOpen] = useState(false);
   const [editing, setEditing] = useState<Pod | null>(null);
   const [formError, setFormError] = useState("");
@@ -89,10 +92,12 @@ export function PodsPage() {
         title="Pods & Teams"
         description="Organize operational pods, assign pod leads, manage pod rosters, and track pod-wise capacity."
         actions={
-          <Button onClick={openCreate}>
-            <Plus className="w-4 h-4" />
-            Create Pod
-          </Button>
+          isManager ? (
+            <Button onClick={openCreate}>
+              <Plus className="w-4 h-4" />
+              Create Pod
+            </Button>
+          ) : undefined
         }
       />
 
@@ -106,10 +111,12 @@ export function PodsPage() {
                 title={`${pod.name} (${pod.code})`}
                 subtitle={pod.description || "Operational pod"}
                 action={
-                  <Button variant="secondary" size="sm" onClick={() => openEdit(pod)}>
-                    <Edit2 className="w-3.5 h-3.5" />
-                    Manage Pod
-                  </Button>
+                  isManager ? (
+                    <Button variant="secondary" size="sm" onClick={() => openEdit(pod)}>
+                      <Edit2 className="w-3.5 h-3.5" />
+                      Manage Pod
+                    </Button>
+                  ) : undefined
                 }
               />
               <div className="p-5 space-y-4 flex-1">

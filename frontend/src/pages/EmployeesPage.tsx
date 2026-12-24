@@ -14,12 +14,15 @@ import {
   Select,
 } from "@/components/ui";
 import { useToast } from "@/components/ToastProvider";
+import { useAuth } from "@/contexts/AuthContext";
 
 const WEEKDAYS = ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"];
 
 export function EmployeesPage() {
   const qc = useQueryClient();
   const toast = useToast();
+  const { hasRole } = useAuth();
+  const isManager = hasRole("operations_manager");
   const [search, setSearch] = useState("");
   const [podFilter, setPodFilter] = useState("");
   const [brandFilter, setBrandFilter] = useState("");
@@ -156,10 +159,12 @@ export function EmployeesPage() {
         title="Employees"
         description={`Manage workforce directory (${employees.length} matching records), eligible processes, and capacity rules.`}
         actions={
-          <Button onClick={openCreate}>
-            <Plus className="w-4 h-4" />
-            Add Employee
-          </Button>
+          isManager ? (
+            <Button onClick={openCreate}>
+              <Plus className="w-4 h-4" />
+              Add Employee
+            </Button>
+          ) : undefined
         }
       />
 
@@ -304,23 +309,27 @@ export function EmployeesPage() {
                         >
                           <Eye className="w-3.5 h-3.5" />
                         </Button>
-                        <Button
-                          variant="ghost"
-                          size="sm"
-                          onClick={() => openEdit(emp)}
-                          title="Edit"
-                        >
-                          <Edit2 className="w-3.5 h-3.5" />
-                        </Button>
-                        {emp.employment_status === "active" && (
-                          <Button
-                            variant="ghost"
-                            size="sm"
-                            onClick={() => setDeactivateTarget(emp)}
-                            title="Deactivate"
-                          >
-                            <UserX className="w-3.5 h-3.5 text-rose-600" />
-                          </Button>
+                        {isManager && (
+                          <>
+                            <Button
+                              variant="ghost"
+                              size="sm"
+                              onClick={() => openEdit(emp)}
+                              title="Edit"
+                            >
+                              <Edit2 className="w-3.5 h-3.5" />
+                            </Button>
+                            {emp.employment_status === "active" && (
+                              <Button
+                                variant="ghost"
+                                size="sm"
+                                onClick={() => setDeactivateTarget(emp)}
+                                title="Deactivate"
+                              >
+                                <UserX className="w-3.5 h-3.5 text-rose-600" />
+                              </Button>
+                            )}
+                          </>
                         )}
                       </div>
                     </td>

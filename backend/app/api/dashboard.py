@@ -15,8 +15,10 @@ from app.models import (
     RosterAssignment,
     RosterConflict,
     RosterRun,
+    User,
 )
 from app.schemas import AuditLogOut, DashboardSummaryOut, LeaveOut
+from app.utils.security import require_roles
 from seed.seed_data import reset_and_seed
 
 router = APIRouter(tags=["Dashboard & Reports"])
@@ -305,12 +307,19 @@ def get_workload_report(roster_run_id: int | None = None, db: Session = Depends(
 
 
 @router.get("/audit-logs", response_model=list[AuditLogOut])
-def list_audit_logs(limit: int = 50, db: Session = Depends(get_db)):
+def list_audit_logs(
+    limit: int = 50,
+    db: Session = Depends(get_db),
+    _user: User = Depends(require_roles("operations_manager", "pod_lead")),
+):
     return db.query(AuditLog).order_by(AuditLog.id.desc()).limit(limit).all()
 
 
 @router.post("/system/reset-seed")
-def system_reset_seed(x_admin_reset_key: str | None = Header(default=None)):
+def system_reset_seed(
+    x_admin_reset_key: str | None = Header(default=None),
+    _user: User = Depends(require_roles("operations_manager")),
+):
     settings = get_settings()
     if settings.APP_ENV == "production":
         if not settings.ADMIN_RESET_KEY or x_admin_reset_key != settings.ADMIN_RESET_KEY:

@@ -4,8 +4,10 @@ import { Download, Printer } from "lucide-react";
 import { ResponsiveContainer, BarChart, Bar, XAxis, YAxis, Tooltip, CartesianGrid } from "recharts";
 import { api } from "@/services/api";
 import { Badge, Button, Card, CardHeader, PageHeader, Select } from "@/components/ui";
+import { useToast } from "@/components/ToastProvider";
 
 export function ReportsPage() {
+  const toast = useToast();
   const [runId, setRunId] = useState<string>("");
   const { data: runs = [] } = useQuery({ queryKey: ["rosters"], queryFn: api.getRosters });
   const { data: report, isLoading } = useQuery({
@@ -33,21 +35,48 @@ export function ReportsPage() {
             </Select>
             {activeRunId && (
               <>
-                <a href={api.getRosterExportUrl(activeRunId, "csv", "company")} download>
-                  <Button variant="secondary" size="sm">
-                    <Download className="w-3.5 h-3.5" /> Roster CSV
-                  </Button>
-                </a>
-                <a href={api.getRosterExportUrl(activeRunId, "xlsx", "company")} download>
-                  <Button variant="secondary" size="sm">
-                    <Download className="w-3.5 h-3.5" /> Roster Excel
-                  </Button>
-                </a>
-                <a href={api.getRosterExportUrl(activeRunId, "csv", "process")} download>
-                  <Button variant="secondary" size="sm">
-                    <Download className="w-3.5 h-3.5" /> Coverage CSV
-                  </Button>
-                </a>
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  onClick={() =>
+                    api
+                      .downloadExport(
+                        api.getRosterExportUrl(activeRunId, "csv", "company"),
+                        `roster_${activeRunId}.csv`
+                      )
+                      .catch((e: Error) => toast.error(e.message))
+                  }
+                >
+                  <Download className="w-3.5 h-3.5" /> Roster CSV
+                </Button>
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  onClick={() =>
+                    api
+                      .downloadExport(
+                        api.getRosterExportUrl(activeRunId, "xlsx", "company"),
+                        `roster_${activeRunId}.xlsx`
+                      )
+                      .catch((e: Error) => toast.error(e.message))
+                  }
+                >
+                  <Download className="w-3.5 h-3.5" /> Roster Excel
+                </Button>
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  onClick={() =>
+                    api
+                      .downloadExport(
+                        api.getRosterExportUrl(activeRunId, "csv", "process"),
+                        `coverage_${activeRunId}.csv`
+                      )
+                      .catch((e: Error) => toast.error(e.message))
+                  }
+                >
+                  <Download className="w-3.5 h-3.5" /> Coverage CSV
+                </Button>
                 <Button variant="primary" size="sm" onClick={() => window.print()}>
                   <Printer className="w-3.5 h-3.5" /> Print / PDF
                 </Button>

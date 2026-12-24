@@ -9,6 +9,7 @@ from app.models.roster import (
     RosterAssignment,
     RosterConflict,
     AuditLog,
+    User,
 )
 
 __all__ = [
@@ -28,4 +29,5 @@ __all__ = [
     "RosterAssignment",
     "RosterConflict",
     "AuditLog",
+    "User",
 ]

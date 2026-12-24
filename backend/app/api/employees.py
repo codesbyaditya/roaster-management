@@ -2,7 +2,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy.orm import Session, joinedload
 
 from app.database import get_db
-from app.models import Assignment, BrandProcess, Employee, Pod, Process
+from app.models import Assignment, BrandProcess, Employee, Pod, Process, User
 from app.schemas import (
     EmployeeAssignmentSummary,
     EmployeeCreate,
@@ -11,6 +11,7 @@ from app.schemas import (
     MessageResponse,
 )
 from app.utils.audit import record_audit
+from app.utils.security import require_roles
 
 router = APIRouter(prefix="/employees", tags=["Employees"])
 
@@ -124,7 +125,11 @@ def get_employee(employee_id: int, db: Session = Depends(get_db)):
 
 
 @router.post("", response_model=EmployeeOut, status_code=status.HTTP_201_CREATED)
-def create_employee(payload: EmployeeCreate, db: Session = Depends(get_db)):
+def create_employee(
+    payload: EmployeeCreate,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_roles("operations_manager")),
+):
     existing = (
         db.query(Employee)
         .filter(
@@ -173,7 +178,12 @@ def create_employee(payload: EmployeeCreate, db: Session = Depends(get_db)):
 
 
 @router.put("/{employee_id}", response_model=EmployeeOut)
-def update_employee(employee_id: int, payload: EmployeeUpdate, db: Session = Depends(get_db)):
+def update_employee(
+    employee_id: int,
+    payload: EmployeeUpdate,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_roles("operations_manager")),
+):
     emp = db.query(Employee).filter(Employee.id == employee_id).first()
     if not emp:
         raise HTTPException(status_code=404, detail="Employee not found")
@@ -211,6 +221,7 @@ def deactivate_or_delete_employee(
     employee_id: int,
     hard: bool = Query(default=False),
     db: Session = Depends(get_db),
+    current_user: User = Depends(require_roles("operations_manager")),
 ):
     emp = db.query(Employee).filter(Employee.id == employee_id).first()
     if not emp:

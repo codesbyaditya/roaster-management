@@ -2,9 +2,10 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session, joinedload
 
 from app.database import get_db
-from app.models import Employee, Pod
+from app.models import Employee, Pod, User
 from app.schemas import PodCreate, PodOut, PodUpdate
 from app.utils.audit import record_audit
+from app.utils.security import require_roles
 
 router = APIRouter(prefix="/pods", tags=["Pods"])
 
@@ -62,7 +63,11 @@ def get_pod(pod_id: int, db: Session = Depends(get_db)):
 
 
 @router.post("", response_model=PodOut, status_code=status.HTTP_201_CREATED)
-def create_pod(payload: PodCreate, db: Session = Depends(get_db)):
+def create_pod(
+    payload: PodCreate,
+    db: Session = Depends(get_db),
+    _user: User = Depends(require_roles("operations_manager")),
+):
     if db.query(Pod).filter((Pod.name == payload.name) | (Pod.code == payload.code)).first():
         raise HTTPException(status_code=400, detail="Pod name or code already exists")
 
@@ -93,7 +98,12 @@ def create_pod(payload: PodCreate, db: Session = Depends(get_db)):
 
 
 @router.put("/{pod_id}", response_model=PodOut)
-def update_pod(pod_id: int, payload: PodUpdate, db: Session = Depends(get_db)):
+def update_pod(
+    pod_id: int,
+    payload: PodUpdate,
+    db: Session = Depends(get_db),
+    _user: User = Depends(require_roles("operations_manager")),
+):
     pod = db.query(Pod).filter(Pod.id == pod_id).first()
     if not pod:
         raise HTTPException(status_code=404, detail="Pod not found")

@@ -25,6 +25,8 @@ class Settings(BaseSettings):
     DATABASE_URL: str = "sqlite:///./rosteriq.db"
     CORS_ORIGINS: str = "http://localhost:5173,http://127.0.0.1:5173"
     ADMIN_RESET_KEY: str = ""
+    SECRET_KEY: str = "rosteriq-dev-secret-change-in-production-2026"
+    ACCESS_TOKEN_EXPIRE_MINUTES: int = 720
 
     @property
     def sqlalchemy_database_url(self) -> str:

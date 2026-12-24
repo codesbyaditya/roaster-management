@@ -18,28 +18,47 @@ import {
   ShieldCheck,
   Bell,
   CheckCheck,
+  LogOut,
 } from "lucide-react";
 import { api } from "@/services/api";
+import { useAuth } from "@/contexts/AuthContext";
+import type { UserRole } from "@/types";
 import { cn } from "@/utils/cn";
 
-const NAV_ITEMS = [
-  { label: "Dashboard", to: "/", icon: LayoutDashboard },
-  { label: "Employees", to: "/employees", icon: Users },
-  { label: "Pods & Teams", to: "/pods", icon: Layers },
-  { label: "Brands", to: "/brands", icon: Store },
-  { label: "Processes", to: "/processes", icon: Workflow },
-  { label: "Assignments", to: "/assignments", icon: GitBranch },
-  { label: "Monthly Roster", to: "/roster", icon: CalendarDays },
-  { label: "Leaves & Availability", to: "/leaves", icon: CalendarOff },
-  { label: "Conflicts", to: "/conflicts", icon: AlertTriangle },
-  { label: "Reports", to: "/reports", icon: BarChart3 },
-  { label: "Settings", to: "/settings", icon: Settings },
+const ROLE_LABELS: Record<UserRole, string> = {
+  operations_manager: "Operations Manager",
+  pod_lead: "Pod Lead",
+  employee: "Employee",
+};
+
+const NAV_ITEMS: Array<{
+  label: string;
+  to: string;
+  icon: any;
+  roles: UserRole[];
+}> = [
+  { label: "Dashboard", to: "/", icon: LayoutDashboard, roles: ["operations_manager", "pod_lead", "employee"] },
+  { label: "Employees", to: "/employees", icon: Users, roles: ["operations_manager", "pod_lead"] },
+  { label: "Pods & Teams", to: "/pods", icon: Layers, roles: ["operations_manager", "pod_lead"] },
+  { label: "Brands", to: "/brands", icon: Store, roles: ["operations_manager", "pod_lead"] },
+  { label: "Processes", to: "/processes", icon: Workflow, roles: ["operations_manager", "pod_lead"] },
+  { label: "Assignments", to: "/assignments", icon: GitBranch, roles: ["operations_manager", "pod_lead"] },
+  { label: "Monthly Roster", to: "/roster", icon: CalendarDays, roles: ["operations_manager", "pod_lead", "employee"] },
+  { label: "Leaves & Availability", to: "/leaves", icon: CalendarOff, roles: ["operations_manager", "pod_lead", "employee"] },
+  { label: "Conflicts", to: "/conflicts", icon: AlertTriangle, roles: ["operations_manager", "pod_lead"] },
+  { label: "Reports", to: "/reports", icon: BarChart3, roles: ["operations_manager", "pod_lead", "employee"] },
+  { label: "Settings", to: "/settings", icon: Settings, roles: ["operations_manager", "pod_lead"] },
 ];
 
 export function AppLayout() {
   const qc = useQueryClient();
+  const { user, logout } = useAuth();
   const [mobileOpen, setMobileOpen] = useState(false);
   const [notifOpen, setNotifOpen] = useState(false);
+
+  const visibleNav = NAV_ITEMS.filter((item) =>
+    user ? item.roles.includes(user.role) : false
+  );
 
   const { data: notifications = [] } = useQuery({
     queryKey: ["notifications"],
@@ -80,7 +99,7 @@ export function AppLayout() {
       </div>
 
       <nav className="flex-1 px-3 py-4 space-y-1 overflow-y-auto">
-        {NAV_ITEMS.map((item) => {
+        {visibleNav.map((item) => {
           const Icon = item.icon;
           return (
             <NavLink
@@ -105,8 +124,10 @@ export function AppLayout() {
       </nav>
 
       <div className="px-4 py-3 border-t border-navy-700 text-xs text-slate-400">
-        <div className="font-medium text-slate-300">Operations Manager</div>
-        <div className="mt-0.5">v2.0 • Operations Suite</div>
+        <div className="font-medium text-slate-200 truncate">{user?.full_name}</div>
+        <div className="mt-0.5 text-[11px] text-blue-300">
+          {user ? ROLE_LABELS[user.role] : ""}
+        </div>
       </div>
     </div>
   );
@@ -216,9 +237,20 @@ export function AppLayout() {
               Engine Ready
             </span>
             <div className="text-xs text-right hidden md:block">
-              <div className="font-medium text-slate-800">Operations Manager</div>
-              <div className="text-slate-400">Admin Console</div>
+              <div className="font-medium text-slate-800">{user?.full_name}</div>
+              <div className="text-slate-400">{user ? ROLE_LABELS[user.role] : ""}</div>
             </div>
+            <button
+              onClick={() => {
+                qc.clear();
+                logout();
+              }}
+              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md border border-slate-200 text-xs font-medium text-slate-600 hover:bg-slate-100 hover:text-slate-900"
+              title="Sign Out"
+            >
+              <LogOut className="w-3.5 h-3.5" />
+              <span className="hidden sm:inline">Sign Out</span>
+            </button>
           </div>
         </header>
 

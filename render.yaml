@@ -22,3 +22,5 @@ services:
         sync: false
       - key: ADMIN_RESET_KEY
         generateValue: true
+      - key: SECRET_KEY
+        generateValue: true

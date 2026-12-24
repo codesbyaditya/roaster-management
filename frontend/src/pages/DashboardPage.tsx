@@ -26,8 +26,11 @@ import {
 } from "recharts";
 import { api } from "@/services/api";
 import { Badge, Button, Card, CardHeader, PageHeader } from "@/components/ui";
+import { useAuth } from "@/contexts/AuthContext";
 
 export function DashboardPage() {
+  const { hasRole } = useAuth();
+  const isLeadOrManager = hasRole("operations_manager", "pod_lead");
   const { data, isLoading, error } = useQuery({
     queryKey: ["dashboard-summary"],
     queryFn: api.getDashboardSummary,
@@ -63,12 +66,14 @@ export function DashboardPage() {
         description="Live workforce coverage, critical conflict alerts, and pod utilization backed by database records."
         actions={
           <>
-            <Link to="/conflicts">
-              <Button variant="secondary" size="sm">
-                <AlertTriangle className="w-3.5 h-3.5 text-amber-600" />
-                Review Conflicts ({data.critical_conflicts_count})
-              </Button>
-            </Link>
+            {isLeadOrManager && (
+              <Link to="/conflicts">
+                <Button variant="secondary" size="sm">
+                  <AlertTriangle className="w-3.5 h-3.5 text-amber-600" />
+                  Review Conflicts ({data.critical_conflicts_count})
+                </Button>
+              </Link>
+            )}
             <Link to="/roster">
               <Button size="sm">
                 Open Monthly Roster

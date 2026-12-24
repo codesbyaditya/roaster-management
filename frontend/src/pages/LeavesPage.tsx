@@ -4,12 +4,17 @@ import { Plus, Check, X, Trash2, CalendarOff } from "lucide-react";
 import { api } from "@/services/api";
 import { Badge, Button, Card, CardHeader, Input, Modal, PageHeader, Select } from "@/components/ui";
 import { useToast } from "@/components/ToastProvider";
+import { useAuth } from "@/contexts/AuthContext";
 
 const DAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
 
 export function LeavesPage() {
   const qc = useQueryClient();
   const toast = useToast();
+  const { user, hasRole } = useAuth();
+  const isLeadOrManager = hasRole("operations_manager", "pod_lead");
+  const isManager = hasRole("operations_manager");
+  const isEmployeeOnly = user?.role === "employee";
   const [statusFilter, setStatusFilter] = useState("");
   const [leaveModal, setLeaveModal] = useState(false);
   const [availModal, setAvailModal] = useState(false);
@@ -41,8 +46,12 @@ export function LeavesPage() {
   });
 
   const { data: leaves = [] } = useQuery({
-    queryKey: ["leaves", statusFilter],
-    queryFn: () => api.getLeaves({ status: statusFilter || undefined }),
+    queryKey: ["leaves", statusFilter, isEmployeeOnly ? user?.employee_id : "all"],
+    queryFn: () =>
+      api.getLeaves({
+        status: statusFilter || undefined,
+        employee_id: isEmployeeOnly && user?.employee_id ? user.employee_id : undefined,
+      }),
   });
   const { data: availability = [] } = useQuery({
     queryKey: ["availability"],
@@ -119,36 +128,46 @@ export function LeavesPage() {
         description="Manage planned leaves, comp-offs, employee weekly-off patterns, and public holidays. Only approved leaves block scheduling."
         actions={
           <>
-            <Button
-              variant="secondary"
-              onClick={() => {
-                setErr("");
-                setAvailForm((f) => ({
-                  ...f,
-                  employee_id: employees[0]?.id ? String(employees[0].id) : "",
-                }));
-                setAvailModal(true);
-              }}
-            >
-              <Plus className="w-4 h-4" />
-              Configure Weekly Off / Unavailability
-            </Button>
-            <Button
-              variant="secondary"
-              onClick={() => {
-                setErr("");
-                setHolidayModal(true);
-              }}
-            >
-              <Plus className="w-4 h-4" />
-              Add Public Holiday
-            </Button>
+            {isLeadOrManager && (
+              <Button
+                variant="secondary"
+                onClick={() => {
+                  setErr("");
+                  setAvailForm((f) => ({
+                    ...f,
+                    employee_id: employees[0]?.id ? String(employees[0].id) : "",
+                  }));
+                  setAvailModal(true);
+                }}
+              >
+                <Plus className="w-4 h-4" />
+                Configure Weekly Off / Unavailability
+              </Button>
+            )}
+            {isManager && (
+              <Button
+                variant="secondary"
+                onClick={() => {
+                  setErr("");
+                  setHolidayModal(true);
+                }}
+              >
+                <Plus className="w-4 h-4" />
+                Add Public Holiday
+              </Button>
+            )}
             <Button
               onClick={() => {
                 setErr("");
                 setLeaveForm((f) => ({
                   ...f,
-                  employee_id: employees[0]?.id ? String(employees[0].id) : "",
+                  status: "pending",
+                  employee_id:
+                    isEmployeeOnly && user?.employee_id
+                      ? String(user.employee_id)
+                      : employees[0]?.id
+                        ? String(employees[0].id)
+                        : "",
                 }));
                 setLeaveModal(true);
               }}
@@ -215,7 +234,7 @@ export function LeavesPage() {
                     </Badge>
                   </td>
                   <td className="py-3 px-4 text-right">
-                    {lv.status === "pending" ? (
+                    {lv.status === "pending" && isLeadOrManager ? (
                       <div className="inline-flex gap-1.5">
                         <Button
                           size="sm"
@@ -233,7 +252,7 @@ export function LeavesPage() {
                       </div>
                     ) : (
                       <span className="text-slate-400">
-                        {lv.reviewed_by ? `By ${lv.reviewed_by}` : "Reviewed"}
+                        {lv.reviewed_by ? `By ${lv.reviewed_by}` : lv.status === "pending" ? "Pending review" : "Reviewed"}
                       </span>
                     )}
                   </td>
@@ -325,6 +344,7 @@ export function LeavesPage() {
           <Select
             label="Employee"
             value={leaveForm.employee_id}
+            disabled={isEmployeeOnly}
             onChange={(e) => setLeaveForm({ ...leaveForm, employee_id: e.target.value })}
           >
             {employees.map((e) => (
@@ -345,14 +365,16 @@ export function LeavesPage() {
               <option value="comp_off">Comp-Off</option>
               <option value="temporary_unavailability">Temporary Unavailability</option>
             </Select>
-            <Select
-              label="Initial Status"
-              value={leaveForm.status}
-              onChange={(e) => setLeaveForm({ ...leaveForm, status: e.target.value })}
-            >
-              <option value="pending">Pending</option>
-              <option value="approved">Approved</option>
-            </Select>
+            {isLeadOrManager && (
+              <Select
+                label="Initial Status"
+                value={leaveForm.status}
+                onChange={(e) => setLeaveForm({ ...leaveForm, status: e.target.value })}
+              >
+                <option value="pending">Pending</option>
+                <option value="approved">Approved</option>
+              </Select>
+            )}
             <Input
               label="Start Date"
               type="date"

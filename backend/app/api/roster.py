@@ -14,6 +14,7 @@ from app.models import (
     RosterAssignment,
     RosterConflict,
     RosterRun,
+    User,
 )
 from app.scheduling import (
     apply_backup_recommendation,
@@ -42,6 +43,7 @@ from app.schemas import (
 )
 from app.utils.audit import record_audit
 from app.utils.notifications import create_notification
+from app.utils.security import require_roles
 
 router = APIRouter(tags=["Roster & Conflicts"])
 
@@ -183,7 +185,11 @@ def _build_coverage_breakdown(db: Session, run: RosterRun) -> list[BrandProcessC
 
 
 @router.post("/roster/generate", response_model=RosterRunDetailOut, status_code=status.HTTP_201_CREATED)
-def generate_roster(payload: RosterGenerateRequest, db: Session = Depends(get_db)):
+def generate_roster(
+    payload: RosterGenerateRequest,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_roles("operations_manager")),
+):
     if payload.scope_type == "pod" and payload.pod_id is None:
         raise HTTPException(status_code=400, detail="pod_id is required when scope_type is 'pod'")
     run = generate_monthly_roster(
@@ -195,12 +201,17 @@ def generate_roster(payload: RosterGenerateRequest, db: Session = Depends(get_db
         name=payload.name,
         strategy=payload.strategy,
         prefer_ortools=payload.prefer_ortools,
+        actor=current_user.full_name,
     )
     return get_roster_detail(run.id, db)
 
 
 @router.post("/roster/compare", response_model=list[PlanComparisonOut])
-def compare_plans(payload: RosterCompareRequest, db: Session = Depends(get_db)):
+def compare_plans(
+    payload: RosterCompareRequest,
+    db: Session = Depends(get_db),
+    _user: User = Depends(require_roles("operations_manager", "pod_lead")),
+):
     if payload.scope_type == "pod" and payload.pod_id is None:
         raise HTTPException(status_code=400, detail="pod_id is required when scope_type is 'pod'")
     return compare_roster_plans(
@@ -287,18 +298,26 @@ def get_roster_detail(roster_id: int, db: Session = Depends(get_db)):
 
 
 @router.post("/roster/{roster_id}/validate", response_model=RosterRunDetailOut)
-def validate_roster_endpoint(roster_id: int, db: Session = Depends(get_db)):
+def validate_roster_endpoint(
+    roster_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_roles("operations_manager", "pod_lead")),
+):
     try:
-        revalidate_roster(db, roster_id, reason="Manager-triggered validation")
+        revalidate_roster(db, roster_id, actor=current_user.full_name, reason="Manager-triggered validation")
     except ValueError as e:
         raise HTTPException(status_code=404, detail=str(e))
     return get_roster_detail(roster_id, db)
 
 
 @router.post("/roster/{roster_id}/repair", response_model=RosterRunDetailOut)
-def repair_roster_endpoint(roster_id: int, db: Session = Depends(get_db)):
+def repair_roster_endpoint(
+    roster_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_roles("operations_manager", "pod_lead")),
+):
     try:
-        repair_roster(db, roster_id)
+        repair_roster(db, roster_id, actor=current_user.full_name)
     except ValueError as e:
         raise HTTPException(status_code=404, detail=str(e))
     return get_roster_detail(roster_id, db)
@@ -306,16 +325,19 @@ def repair_roster_endpoint(roster_id: int, db: Session = Depends(get_db)):
 
 @router.post("/roster/{roster_id}/submit-approval", response_model=RosterRunSummaryOut)
 def submit_roster_for_approval(
-    roster_id: int, payload: RosterApprovalRequest | None = None, db: Session = Depends(get_db)
+    roster_id: int,
+    payload: RosterApprovalRequest | None = None,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_roles("operations_manager", "pod_lead")),
 ):
-    run = revalidate_roster(db, roster_id, reason="Pre-submission validation")
+    run = revalidate_roster(db, roster_id, actor=current_user.full_name, reason="Pre-submission validation")
     blocking = _blocking_count(db, run.id)
     if blocking > 0:
         raise HTTPException(
             status_code=400,
             detail=f"Cannot submit roster with {blocking} unresolved blocking conflict(s). Resolve or repair gaps first.",
         )
-    actor = payload.actor if payload else "Operations Manager"
+    actor = current_user.full_name or (payload.actor if payload else "Operations Manager")
     prev = run.status
     run.status = "pending_approval"
     run.submitted_by = actor
@@ -345,16 +367,19 @@ def submit_roster_for_approval(
 
 @router.post("/roster/{roster_id}/approve", response_model=RosterRunSummaryOut)
 def approve_roster(
-    roster_id: int, payload: RosterApprovalRequest | None = None, db: Session = Depends(get_db)
+    roster_id: int,
+    payload: RosterApprovalRequest | None = None,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_roles("operations_manager", "pod_lead")),
 ):
-    run = revalidate_roster(db, roster_id, reason="Pre-approval validation")
+    run = revalidate_roster(db, roster_id, actor=current_user.full_name, reason="Pre-approval validation")
     blocking = _blocking_count(db, run.id)
     if blocking > 0:
         raise HTTPException(
             status_code=400,
             detail=f"Cannot approve roster with {blocking} unresolved blocking conflict(s).",
         )
-    actor = payload.actor if payload else "Pod Lead"
+    actor = current_user.full_name or (payload.actor if payload else "Pod Lead")
     prev = run.status
     run.status = "approved"
     run.approved_by = actor
@@ -386,7 +411,10 @@ def approve_roster(
 
 @router.post("/roster/{roster_id}/reject", response_model=RosterRunSummaryOut)
 def reject_roster(
-    roster_id: int, payload: RosterRejectRequest, db: Session = Depends(get_db)
+    roster_id: int,
+    payload: RosterRejectRequest,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_roles("operations_manager", "pod_lead")),
 ):
     run = db.query(RosterRun).options(joinedload(RosterRun.pod)).filter(RosterRun.id == roster_id).first()
     if not run:
@@ -394,12 +422,13 @@ def reject_roster(
     prev = run.status
     run.status = "rejected"
     run.rejection_reason = payload.reason
+    actor = current_user.full_name or payload.actor
     record_audit(
         db,
         entity_type="roster_run",
         entity_id=run.id,
         action="reject",
-        actor=payload.actor,
+        actor=actor,
         summary=f"Rejected roster '{run.name}'",
         previous_value=prev,
         new_value="rejected",
@@ -408,7 +437,7 @@ def reject_roster(
     create_notification(
         db,
         title="Roster Rejected",
-        message=f"'{run.name}' was rejected by {payload.actor}: {payload.reason}",
+        message=f"'{run.name}' was rejected by {actor}: {payload.reason}",
         category="approval",
         severity="warning",
         entity_type="roster_run",
@@ -420,8 +449,12 @@ def reject_roster(
 
 
 @router.put("/roster/{roster_id}/publish", response_model=RosterRunSummaryOut)
-def publish_roster(roster_id: int, db: Session = Depends(get_db)):
-    run = revalidate_roster(db, roster_id, reason="Pre-publish validation")
+def publish_roster(
+    roster_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_roles("operations_manager")),
+):
+    run = revalidate_roster(db, roster_id, actor=current_user.full_name, reason="Pre-publish validation")
     blocking = _blocking_count(db, run.id)
     if blocking > 0:
         raise HTTPException(
@@ -432,12 +465,13 @@ def publish_roster(roster_id: int, db: Session = Depends(get_db)):
     run.status = "published"
     run.published_at = datetime.now(timezone.utc)
     if not run.approved_by:
-        run.approved_by = "Operations Manager"
+        run.approved_by = current_user.full_name
     record_audit(
         db,
         entity_type="roster_run",
         entity_id=run.id,
         action="publish",
+        actor=current_user.full_name,
         summary=f"Published roster '{run.name}' (v{run.version})",
         previous_value=prev,
         new_value="published",
@@ -471,7 +505,10 @@ def get_backup_recommendations(
 
 @router.post("/roster/{roster_id}/apply-backup", response_model=RosterRunDetailOut)
 def apply_backup(
-    roster_id: int, payload: ApplyBackupRequest, db: Session = Depends(get_db)
+    roster_id: int,
+    payload: ApplyBackupRequest,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_roles("operations_manager", "pod_lead")),
 ):
     try:
         apply_backup_recommendation(
@@ -482,6 +519,7 @@ def apply_backup(
             employee_id=payload.employee_id,
             replace_assignment_id=payload.replace_assignment_id,
             reason=payload.reason,
+            actor=current_user.full_name,
         )
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
@@ -490,7 +528,10 @@ def apply_backup(
 
 @router.put("/roster/assignments/{assignment_id}", response_model=RosterAssignmentOut)
 def update_roster_assignment(
-    assignment_id: int, payload: RosterAssignmentUpdate, db: Session = Depends(get_db)
+    assignment_id: int,
+    payload: RosterAssignmentUpdate,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_roles("operations_manager", "pod_lead")),
 ):
     ra = (
         db.query(RosterAssignment)
@@ -555,13 +596,19 @@ def update_roster_assignment(
         entity_type="roster_assignment",
         entity_id=ra.id,
         action="manual_override",
+        actor=current_user.full_name,
         summary=f"Manual roster edit on {ra.assignment_date}: {emp.full_name} -> {ra.shift_status}",
         previous_value=prev_val,
         new_value=f"emp={emp.full_name}, status={ra.shift_status}",
         reason=payload.notes,
     )
     db.commit()
-    revalidate_roster(db, ra.roster_run_id, reason="Revalidation after manual cell override")
+    revalidate_roster(
+        db,
+        ra.roster_run_id,
+        actor=current_user.full_name,
+        reason="Revalidation after manual cell override",
+    )
     db.refresh(ra)
     return RosterAssignmentOut(
         id=ra.id,
@@ -666,7 +713,11 @@ def explain_conflict_endpoint(conflict_id: int, db: Session = Depends(get_db)):
 
 
 @router.put("/conflicts/{conflict_id}/resolve", response_model=RosterConflictOut)
-def resolve_conflict(conflict_id: int, db: Session = Depends(get_db)):
+def resolve_conflict(
+    conflict_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_roles("operations_manager", "pod_lead")),
+):
     c = (
         db.query(RosterConflict)
         .options(
@@ -685,6 +736,7 @@ def resolve_conflict(conflict_id: int, db: Session = Depends(get_db)):
         entity_type="roster_conflict",
         entity_id=c.id,
         action="resolve" if c.is_resolved else "reopen",
+        actor=current_user.full_name,
         summary=f"Marked conflict #{c.id} as {'resolved' if c.is_resolved else 'unresolved'}",
     )
     db.commit()

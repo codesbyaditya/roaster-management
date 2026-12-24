@@ -4,10 +4,13 @@ import { RefreshCw, Database, History } from "lucide-react";
 import { api } from "@/services/api";
 import { Badge, Button, Card, CardHeader, ConfirmModal, PageHeader } from "@/components/ui";
 import { useToast } from "@/components/ToastProvider";
+import { useAuth } from "@/contexts/AuthContext";
 
 export function SettingsPage() {
   const qc = useQueryClient();
   const toast = useToast();
+  const { hasRole } = useAuth();
+  const isManager = hasRole("operations_manager");
   const [confirmOpen, setConfirmOpen] = useState(false);
 
   const { data: logs = [] } = useQuery({
@@ -53,15 +56,17 @@ export function SettingsPage() {
               holidays, and an initial December monthly roster.
             </p>
             <div className="space-y-2">
-              <Button
-                variant="danger"
-                onClick={() => setConfirmOpen(true)}
-                disabled={resetMut.isPending}
-                className="w-full"
-              >
-                <RefreshCw className="w-3.5 h-3.5" />
-                Reset &amp; Reseed Database
-              </Button>
+              {isManager && (
+                <Button
+                  variant="danger"
+                  onClick={() => setConfirmOpen(true)}
+                  disabled={resetMut.isPending}
+                  className="w-full"
+                >
+                  <RefreshCw className="w-3.5 h-3.5" />
+                  Reset &amp; Reseed Database
+                </Button>
+              )}
               <a
                 href={(() => {
                   const apiBase = import.meta.env.VITE_API_BASE_URL || "/api";

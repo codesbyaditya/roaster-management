@@ -19,3 +19,6 @@ frontend/.env
 # OS / IDE
 .DS_Store
 Thumbs.db
+
+# Private credential exports
+*Credentials*.pdf
